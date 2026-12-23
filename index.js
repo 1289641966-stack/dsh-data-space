@@ -17,6 +17,7 @@ import {
   BACKFILL_INTERESTING_TYPES, candidatesFromWorkspaceSummary, extractEventCandidates, extractGeneratedCandidates,
 } from './lib/tracker.js'
 import { WorkspaceWatcher } from './lib/watcher.js'
+import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_MAX_UPLOAD = 256 * 1024 * 1024
@@ -79,6 +80,7 @@ function callsFromEvents(events) {
 
 export async function apply(ctx, config = {}) {
   const settings = resolveSettings(config)
+  const cleanupOnUninstall = trackNativeUninstall(ctx, '@local/dsh-data-space')
   const store = await DataSpaceStore.open({
     stateDir: settings.stateDir,
     ignoreRoots: settings.ignoreRoots,
@@ -271,10 +273,12 @@ export async function apply(ctx, config = {}) {
     watcher.stopNow(id)
   })
 
-  ctx.effect(() => () => {
+  ctx.effect(() => async () => {
     disposed = true
-    void watcher.dispose()
-  }, 'data-space: watcher cleanup')
+    await watcher.dispose()
+    await store.flushPending()
+    if (cleanupOnUninstall()) await removeOwnedPath(settings.stateDir)
+  }, 'data-space: watcher cleanup and native uninstall data removal')
 
   if (settings.backfill) void runBackfill()
 }

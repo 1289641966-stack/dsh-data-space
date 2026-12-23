@@ -11,6 +11,9 @@ window.__ModuleLoader__.load({
     const SELECTED_KEY = 'dsh-data-space:selected-space'
     const MAX_PICKER_FILES = 50
     const MAX_PICKER_TOTAL_BYTES = 128 * 1024 * 1024
+    // Older versions kept the selected space in browser storage. It is only
+    // transient UI state, so keep it in memory and clear the legacy key.
+    try { window.localStorage.removeItem(SELECTED_KEY) } catch { /* storage unavailable */ }
 
     const STRINGS = {
       zh: {
@@ -990,7 +993,7 @@ window.__ModuleLoader__.load({
 
       const [overview, setOverview] = useState(null)
       const [overviewError, setOverviewError] = useState(false)
-      const [spaceId, setSpaceIdState] = useState(() => { try { return localStorage.getItem(SELECTED_KEY) || 'generated' } catch { return 'generated' } })
+      const [spaceId, setSpaceIdState] = useState('generated')
       const [query, setQuery] = useState('')
       const [appliedQuery, setAppliedQuery] = useState('')
       const [dateFilter, setDateFilter] = useState({ preset: 'all', from: '', to: '' })
@@ -1014,7 +1017,6 @@ window.__ModuleLoader__.load({
 
       const setSpaceId = id => {
         setSpaceIdState(id)
-        try { localStorage.setItem(SELECTED_KEY, id) } catch { /* storage may be unavailable */ }
       }
       const refreshEverything = () => setRefreshTick(value => value + 1)
       const showNotice = text => setNotice({ text, kind: 'ok' })
