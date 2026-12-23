@@ -1,0 +1,65 @@
+{
+  "name": "@local/dsh-data-space",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Data space for DeepSeek Harness: records DSH-generated files with their locations, lets you create spaces and upload files, and adds a data-space picker to the chat composer + menu.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-input-trigger"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "1289641966-stack",
+  "homepage": "https://github.com/1289641966-stack/dsh-data-space#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1289641966-stack/dsh-data-space.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1289641966-stack/dsh-data-space/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "data-space",
+    "files",
+    "uploads"
+  ]
+}

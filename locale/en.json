@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Data space",
+    "description": "Manage DSH-generated files and your own reference spaces from the sidebar. Automatically records files written, edited or delivered in conversations plus new workspace files detected while a turn runs, and shows each absolute path, size and modification time. Files are grouped by type (documents, spreadsheets, presentations, PDFs, images, code, and more), newest first within each group, and can be filtered by Today, Last 7 days, Last 30 days, or a custom start/end date. Create, rename or delete spaces and upload files. In the chat composer, click + and choose “Choose from data space”, select files and click “Add to chat” to put them in the current draft. DSH-generated files are indexed in place; uploaded copies and the index are stored in the local DSH data directory."
+  }
+}

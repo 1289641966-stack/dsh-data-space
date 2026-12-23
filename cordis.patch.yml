@@ -1,0 +1,4 @@
+- insert:
+    - id: data-space
+      name: '@local/dsh-data-space'
+      config: {}
