@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { DataSpaceStore, GENERATED_SPACE_ID, StoreError } from '../lib/store.js'
-import { fileTypeGroup } from '../lib/files.js'
+import { FILE_TYPE_GROUPS, fileTypeGroup } from '../lib/files.js'
 
 async function tempDir() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'dsh-data-space-store-'))
@@ -196,4 +196,77 @@ test('file type groups cover the browser categories', () => {
   assert.equal(fileTypeGroup('demo.mp4'), 'video')
   assert.equal(fileTypeGroup('README'), 'other')
   assert.equal(fileTypeGroup('mystery.bin'), 'other')
+})
+
+test('file type filter combines with query, date and pagination, and keeps all type counts', async () => {
+  const dir = await tempDir()
+  try {
+    const store = await DataSpaceStore.open({ stateDir: path.join(dir, 'state') })
+    const workspace = path.join(dir, 'workspace')
+    const entries = [
+      ['report.docx', Date.UTC(2026, 0, 5, 10)],
+      ['notes.md', Date.UTC(2026, 0, 1, 10)],
+      ['data.csv', Date.UTC(2026, 0, 4, 10)],
+      ['diagram.png', Date.UTC(2026, 0, 2, 10)],
+      ['script.mjs', Date.UTC(2026, 0, 3, 10)],
+      ['mystery.bin', Date.UTC(2026, 0, 6, 10)],
+    ]
+    for (const [name, mtime] of entries) await writeWithMtime(path.join(workspace, name), 'x', mtime)
+    await store.trackGenerated(entries.map(([name]) => ({ path: path.join(workspace, name), source: 'write' })))
+
+    const expectedCounts = { doc: 2, sheet: 1, slides: 0, pdf: 0, image: 1, code: 1, archive: 0, audio: 0, video: 0, other: 1 }
+    const all = await store.listFiles({ spaceId: GENERATED_SPACE_ID })
+    assert.equal(all.total, entries.length)
+    assert.deepEqual(Object.keys(all.typeCounts), [...FILE_TYPE_GROUPS])
+    assert.deepEqual(all.typeCounts, expectedCounts)
+    assert.equal('typeGroup' in all, false)
+
+    const docs = await store.listFiles({ spaceId: GENERATED_SPACE_ID, typeGroup: 'doc' })
+    assert.equal(docs.total, 2)
+    assert.equal(docs.typeGroup, 'doc')
+    assert.deepEqual(docs.files.map(file => file.name), ['report.docx', 'notes.md'])
+    assert.ok(docs.files.every(file => file.typeGroup === 'doc'))
+    assert.deepEqual(docs.typeCounts, expectedCounts)
+
+    const firstDoc = await store.listFiles({ spaceId: GENERATED_SPACE_ID, typeGroup: 'doc', limit: 1 })
+    assert.deepEqual(firstDoc.files.map(file => file.name), ['report.docx'])
+    assert.equal(firstDoc.total, 2)
+    assert.equal(firstDoc.hasMore, true)
+    assert.deepEqual(firstDoc.typeCounts, expectedCounts)
+    const secondDoc = await store.listFiles({ spaceId: GENERATED_SPACE_ID, typeGroup: 'doc', limit: 1, offset: 1 })
+    assert.deepEqual(secondDoc.files.map(file => file.name), ['notes.md'])
+    assert.equal(secondDoc.hasMore, false)
+    assert.deepEqual(secondDoc.typeCounts, expectedCounts)
+
+    const none = await store.listFiles({ spaceId: GENERATED_SPACE_ID, typeGroup: 'slides' })
+    assert.equal(none.total, 0)
+    assert.deepEqual(none.files, [])
+    assert.deepEqual(none.typeCounts, expectedCounts)
+
+    const scoped = { spaceId: GENERATED_SPACE_ID, from: Date.UTC(2026, 0, 3), to: Date.UTC(2026, 0, 5, 23, 59, 59) }
+    const scopedAll = await store.listFiles(scoped)
+    assert.equal(scopedAll.total, 3)
+    assert.deepEqual(scopedAll.typeCounts, { doc: 1, sheet: 1, slides: 0, pdf: 0, image: 0, code: 1, archive: 0, audio: 0, video: 0, other: 0 })
+    const scopedCode = await store.listFiles({ ...scoped, typeGroup: 'code' })
+    assert.deepEqual(scopedCode.files.map(file => file.name), ['script.mjs'])
+    assert.equal(scopedCode.total, 1)
+    assert.deepEqual(scopedCode.typeCounts, scopedAll.typeCounts)
+    assert.equal((await store.listFiles({ ...scoped, typeGroup: 'image' })).total, 0)
+
+    const searched = await store.listFiles({ spaceId: GENERATED_SPACE_ID, query: 'report', typeGroup: 'doc' })
+    assert.deepEqual(searched.files.map(file => file.name), ['report.docx'])
+    assert.equal(searched.total, 1)
+    assert.equal(searched.typeCounts.doc, 1)
+    const mismatched = await store.listFiles({ spaceId: GENERATED_SPACE_ID, query: 'report', typeGroup: 'sheet' })
+    assert.equal(mismatched.total, 0)
+    assert.equal(mismatched.typeCounts.doc, 1)
+    assert.equal(mismatched.typeCounts.sheet, 0)
+
+    await assert.rejects(
+      () => store.listFiles({ spaceId: GENERATED_SPACE_ID, typeGroup: 'not-a-type' }),
+      error => error instanceof StoreError && error.code === 'INVALID_FILE_TYPE' && error.status === 400,
+    )
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
 })

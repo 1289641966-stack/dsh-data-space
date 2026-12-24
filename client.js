@@ -77,6 +77,13 @@ window.__ModuleLoader__.load({
         dateRangeInvalid: '开始日期不能晚于结束日期。',
         dateEmptyTitle: '这段时间没有资料',
         dateEmptyBody: '换一个日期范围，或点「全部日期」查看全部资料。',
+        typeFilterLabel: '按文件类型筛选',
+        typeAll: '全部',
+        typeEmptyTitle: '没有这类资料',
+        typeEmptyBody: '当前范围内没有这类文件。换一个类型，或点「全部」查看所有资料。',
+        typeShowAll: '查看全部类型',
+        filterEmptyTitle: '没有符合条件的资料',
+        filterEmptyBody: '可以清空搜索，或调整文件类型、日期范围后再试。',
         group_pdf: 'PDF 文档',
         group_doc: '文档',
         group_sheet: '表格',
@@ -223,6 +230,13 @@ window.__ModuleLoader__.load({
         dateRangeInvalid: 'The start date cannot be after the end date.',
         dateEmptyTitle: 'No files in this date range',
         dateEmptyBody: 'Try another date range, or choose All dates to see everything.',
+        typeFilterLabel: 'Filter by file type',
+        typeAll: 'All',
+        typeEmptyTitle: 'No files of this type',
+        typeEmptyBody: 'There are no files of this type in the current view. Try another type, or choose All to see everything.',
+        typeShowAll: 'View all types',
+        filterEmptyTitle: 'No files match these filters',
+        filterEmptyBody: 'Try another search, or change the file type or date range.',
         group_pdf: 'PDFs',
         group_doc: 'Documents',
         group_sheet: 'Spreadsheets',
@@ -360,6 +374,15 @@ window.__ModuleLoader__.load({
 .ds-input::placeholder { color:var(--dsw-alias-label-secondary); opacity:.78; }
 .ds-input:focus { border-color:var(--dsw-alias-brand-primary); }
 .ds-toolbar-note { margin-left:auto; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:1.6; white-space:nowrap; }
+.ds-typebar { display:flex; align-items:center; min-width:0; padding:8px 14px; border-bottom:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-layer-1); }
+.ds-typebar.is-compact { padding:6px 10px; }
+.ds-type-tabs { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; padding:1px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; }
+.ds-type-tab { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; height:30px; padding:0 12px; border:0; border-radius:999px; background:transparent; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color .14s ease,color .14s ease; }
+.ds-typebar.is-compact .ds-type-tab { height:28px; padding:0 11px; font-size:11.5px; }
+.ds-type-tab:hover:not(:disabled) { background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent); color:var(--dsw-alias-label-primary); }
+.ds-type-tab.is-active { background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,var(--dsw-alias-bg-layer-1)); color:var(--dsw-alias-label-primary); font-weight:650; }
+.ds-type-tab:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:-1px; }
+.ds-type-tab:disabled { opacity:.5; cursor:default; }
 .ds-filter-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; padding:9px 14px; border-bottom:1px solid var(--dsw-alias-border-l1); background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 32%,var(--dsw-alias-bg-layer-1)); }
 .ds-filter-bar.is-compact { padding:8px 12px; }
 .ds-filter-label { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:20px; font-weight:600; white-space:nowrap; }
@@ -702,6 +725,28 @@ window.__ModuleLoader__.load({
       return text === name ? t('group_other') : text
     }
 
+    function TypeTabs({ t, value, counts, onChange, disabled = false, compact = false }) {
+      const current = value || null
+      const totalCount = counts ? Object.values(counts).reduce((sum, count) => sum + (Number(count) || 0), 0) : null
+      const options = [['all', t('typeAll')], ...TYPE_GROUP_ORDER.map(key => [key, groupLabel(t, key)])]
+      return h('div', {
+        className: 'ds-typebar' + (compact ? ' is-compact' : ''),
+        role: 'group', 'aria-label': t('typeFilterLabel'),
+      },
+      h('div', { className: 'ds-type-tabs' },
+        options.map(([key, label]) => {
+          const active = key === 'all' ? current === null : current === key
+          const count = counts ? (key === 'all' ? totalCount : (Number(counts[key]) || 0)) : null
+          return h('button', {
+            key, type: 'button', className: 'ds-type-tab' + (active ? ' is-active' : ''),
+            'aria-pressed': active, disabled,
+            title: count === null ? undefined : label + ' · ' + t('groupCount', { count }),
+            onClick: () => { if (!disabled && !active) onChange(key === 'all' ? null : key) },
+          }, label)
+        }),
+      ))
+    }
+
     function localDateString(ts) {
       const date = new Date(ts)
       const pad = value => String(value).padStart(2, '0')
@@ -770,12 +815,13 @@ window.__ModuleLoader__.load({
       return Boolean(range && range.valid && (range.fromMs !== null || range.toMs !== null))
     }
 
-    function dateQueryParams(spaceId, query, range, offset, limit) {
+    function listQueryParams(spaceId, query, range, offset, limit, typeGroup = null) {
       const params = new URLSearchParams({ spaceId, q: query, offset: String(offset), limit: String(limit) })
       if (range && range.valid) {
         if (range.fromMs !== null) params.set('from', String(range.fromMs))
         if (range.toMs !== null) params.set('to', String(range.toMs))
       }
+      if (typeGroup) params.set('typeGroup', typeGroup)
       return params
     }
 
@@ -997,6 +1043,8 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = useState('')
       const [appliedQuery, setAppliedQuery] = useState('')
       const [dateFilter, setDateFilter] = useState({ preset: 'all', from: '', to: '' })
+      const [typeGroup, setTypeGroup] = useState(null)
+      const [typeCounts, setTypeCounts] = useState(null)
       const [files, setFiles] = useState([])
       const [filesTotal, setFilesTotal] = useState(0)
       const [filesHasMore, setFilesHasMore] = useState(false)
@@ -1014,6 +1062,7 @@ window.__ModuleLoader__.load({
       const dateRange = dateFilterRange(dateFilter)
       const dateRangeKey = dateRange.valid ? `${dateRange.fromMs ?? ''}|${dateRange.toMs ?? ''}` : 'invalid'
       const dateFilterActive = dateFilterIsActive(dateRange)
+      const typeFilterActive = typeGroup !== null
 
       const setSpaceId = id => {
         setSpaceIdState(id)
@@ -1049,7 +1098,7 @@ window.__ModuleLoader__.load({
       }, [query])
 
       useEffect(() => {
-        const listKey = spaceId + '\u0000' + appliedQuery + '\u0000' + dateRangeKey
+        const listKey = spaceId + '\u0000' + appliedQuery + '\u0000' + dateRangeKey + '\u0000' + (typeGroup || '')
         const changed = lastListKey.current !== listKey
         lastListKey.current = listKey
         const seq = ++filesSeq.current
@@ -1063,12 +1112,13 @@ window.__ModuleLoader__.load({
           setFilesLoading(false)
           return () => { alive = false }
         }
-        const params = dateQueryParams(spaceId, appliedQuery, dateRange, 0, 200)
+        const params = listQueryParams(spaceId, appliedQuery, dateRange, 0, 200, typeGroup)
         apiRequest('/files?' + params.toString()).then(data => {
           if (!alive || seq !== filesSeq.current) return
           setFiles(data.files)
           setFilesTotal(data.total)
           setFilesHasMore(data.hasMore)
+          setTypeCounts(data.typeCounts || null)
           setFilesLoading(false)
         }).catch(error => {
           if (!alive || seq !== filesSeq.current) return
@@ -1076,7 +1126,7 @@ window.__ModuleLoader__.load({
           setFilesLoading(false)
         })
         return () => { alive = false }
-      }, [spaceId, appliedQuery, dateRangeKey, refreshTick])
+      }, [spaceId, appliedQuery, dateRangeKey, refreshTick, typeGroup])
 
       useEffect(() => {
         const timer = window.setInterval(() => {
@@ -1096,7 +1146,7 @@ window.__ModuleLoader__.load({
         const requestSeq = filesSeq.current
         const requestKey = lastListKey.current
         try {
-          const params = dateQueryParams(spaceId, appliedQuery, dateRange, files.length, 200)
+          const params = listQueryParams(spaceId, appliedQuery, dateRange, files.length, 200, typeGroup)
           const data = await apiRequest('/files?' + params.toString())
           // A space or search switch while this page was in flight must never
           // append the old space's files to the new list.
@@ -1219,6 +1269,25 @@ window.__ModuleLoader__.load({
       const uploadPercent = uploading && uploading.totalBytes > 0
         ? Math.min(100, Math.round((uploading.loaded / uploading.totalBytes) * 100))
         : null
+      let emptyTitle
+      let emptyBody
+      if (appliedQuery) {
+        const extraFilters = dateFilterActive || typeFilterActive
+        emptyTitle = t(extraFilters ? 'filterEmptyTitle' : 'noSearchResultsTitle')
+        emptyBody = t(extraFilters ? 'filterEmptyBody' : 'noSearchResultsBody')
+      } else if (dateFilterActive && typeFilterActive) {
+        emptyTitle = t('filterEmptyTitle')
+        emptyBody = t('filterEmptyBody')
+      } else if (typeFilterActive) {
+        emptyTitle = t('typeEmptyTitle')
+        emptyBody = t('typeEmptyBody')
+      } else if (dateFilterActive) {
+        emptyTitle = t('dateEmptyTitle')
+        emptyBody = t('dateEmptyBody')
+      } else {
+        emptyTitle = t(isGenerated ? 'generatedEmptyTitle' : 'spaceEmptyTitle')
+        emptyBody = t(isGenerated ? 'generatedEmptyBody' : 'spaceEmptyBody')
+      }
 
       let content
       if (overviewError && !overview) {
@@ -1271,6 +1340,7 @@ window.__ModuleLoader__.load({
                 ) : null,
               ),
             ),
+            h(TypeTabs, { t, value: typeGroup, counts: typeCounts, onChange: setTypeGroup }),
             selectedSpace && selectedSpace.kind === 'generated' ? h('div', { className: 'ds-notice-card' }, t('generatedNotice')) : null,
             backfill && backfill.running ? h('div', { className: 'ds-alert is-info', role: 'status' }, t('backfillRunning', { processed: backfill.processed || 0, total: backfill.total || 0 })) : null,
             backfill && !backfill.running && (backfill.failed > 0 || backfill.error) ? h('div', { className: 'ds-alert is-info' }, t('backfillFailed')) : null,
@@ -1302,12 +1372,13 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'ds-alert', role: 'alert' }, errorText(t, filesError), ' ', h('button', { type: 'button', className: 'ds-inline-btn', onClick: refreshEverything }, t('retry')))
                   : files.length === 0
                     ? h(EmptyState, {
-                      title: appliedQuery ? t('noSearchResultsTitle') : dateFilterActive ? t('dateEmptyTitle') : (isGenerated ? t('generatedEmptyTitle') : t('spaceEmptyTitle')),
-                      body: appliedQuery ? t('noSearchResultsBody') : dateFilterActive ? t('dateEmptyBody') : (isGenerated ? t('generatedEmptyBody') : t('spaceEmptyBody')),
-                    }, (appliedQuery || dateFilterActive || (!isGenerated && !uploading)) ? h('div', { className: 'ds-empty-actions' },
+                      title: emptyTitle,
+                      body: emptyBody,
+                    }, (appliedQuery || typeFilterActive || dateFilterActive || (!isGenerated && !uploading)) ? h('div', { className: 'ds-empty-actions' },
                       appliedQuery ? h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => { setQuery(''); setAppliedQuery('') } }, t('clearSearch')) : null,
+                      typeFilterActive ? h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setTypeGroup(null) }, t('typeShowAll')) : null,
                       dateFilterActive ? h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setDateFilter({ preset: 'all', from: '', to: '' }) }, t('dateAll')) : null,
-                      (!appliedQuery && !dateFilterActive && !isGenerated && !uploading ? h('button', { type: 'button', className: 'ds-btn is-primary is-sm', onClick: () => fileInputRef.current?.click() }, t('upload')) : null),
+                      (!appliedQuery && !typeFilterActive && !dateFilterActive && !isGenerated && !uploading ? h('button', { type: 'button', className: 'ds-btn is-primary is-sm', onClick: () => fileInputRef.current?.click() }, t('upload')) : null),
                     ) : null)
                     : h('div', { className: 'ds-list', 'aria-busy': filesLoading ? 'true' : undefined },
                       groupFilesByType(files).map(group => h('section', {
@@ -1435,6 +1506,8 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = useState('')
       const [appliedQuery, setAppliedQuery] = useState('')
       const [dateFilter, setDateFilter] = useState({ preset: 'all', from: '', to: '' })
+      const [typeGroup, setTypeGroup] = useState(null)
+      const [typeCounts, setTypeCounts] = useState(null)
       const [files, setFiles] = useState([])
       const [total, setTotal] = useState(0)
       const [truncated, setTruncated] = useState(false)
@@ -1450,6 +1523,7 @@ window.__ModuleLoader__.load({
       const dateRange = dateFilterRange(dateFilter)
       const dateRangeKey = dateRange.valid ? `${dateRange.fromMs ?? ''}|${dateRange.toMs ?? ''}` : 'invalid'
       const dateFilterActive = dateFilterIsActive(dateRange)
+      const typeFilterActive = typeGroup !== null
 
       const close = () => { if (!busy) store.close() }
       const cancelAdding = () => { abortRef.current?.abort() }
@@ -1497,12 +1571,13 @@ window.__ModuleLoader__.load({
           setLoading(false)
           return () => { alive = false }
         }
-        const params = dateQueryParams(spaceId, appliedQuery, dateRange, 0, 500)
+        const params = listQueryParams(spaceId, appliedQuery, dateRange, 0, 500, typeGroup)
         apiRequest('/files?' + params.toString()).then(data => {
           if (!alive || seq !== filesSeq.current) return
           setFiles(data.files)
           setTotal(data.total)
           setTruncated(data.hasMore === true)
+          setTypeCounts(data.typeCounts || null)
           setLoading(false)
         }).catch(error => {
           if (!alive || seq !== filesSeq.current) return
@@ -1510,7 +1585,7 @@ window.__ModuleLoader__.load({
           setLoading(false)
         })
         return () => { alive = false }
-      }, [spaceId, appliedQuery, dateRangeKey, tick])
+      }, [spaceId, appliedQuery, dateRangeKey, tick, typeGroup])
 
       function chooseSpace(id) {
         if (id === spaceId || busy) return
@@ -1625,11 +1700,23 @@ window.__ModuleLoader__.load({
         else if (!dateRange.valid) listContent = h('div', { className: 'ds-empty' }, h('p', null, t('dateRangeInvalid')))
         else if (loadError) listContent = h('div', { className: 'ds-alert is-inline', role: 'alert' }, errorText(t, loadError), ' ', h('button', { type: 'button', className: 'ds-inline-btn', onClick: () => setTick(value => value + 1) }, t('retry')))
         else if (files.length === 0) {
-          if (appliedQuery) listContent = h(EmptyState, { title: t('pickerSearchEmpty'), body: t('pickerSearchEmptyBody') },
+          const extraFilters = dateFilterActive || typeFilterActive
+          if (appliedQuery) listContent = h(EmptyState, {
+            title: t(extraFilters ? 'filterEmptyTitle' : 'pickerSearchEmpty'),
+            body: t(extraFilters ? 'filterEmptyBody' : 'pickerSearchEmptyBody'),
+          },
             h('div', { className: 'ds-empty-actions' },
               h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => { setQuery(''); setAppliedQuery('') } }, t('clearSearch')),
+              typeFilterActive ? h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setTypeGroup(null) }, t('typeShowAll')) : null,
               dateFilterActive ? h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setDateFilter({ preset: 'all', from: '', to: '' }) }, t('dateAll')) : null,
             ))
+          else if (typeFilterActive && dateFilterActive) listContent = h(EmptyState, { title: t('filterEmptyTitle'), body: t('filterEmptyBody') },
+            h('div', { className: 'ds-empty-actions' },
+              h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setTypeGroup(null) }, t('typeShowAll')),
+              h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setDateFilter({ preset: 'all', from: '', to: '' }) }, t('dateAll')),
+            ))
+          else if (typeFilterActive) listContent = h(EmptyState, { title: t('typeEmptyTitle'), body: t('typeEmptyBody') },
+            h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setTypeGroup(null) }, t('typeShowAll')))
           else if (dateFilterActive) listContent = h(EmptyState, { title: t('dateEmptyTitle'), body: t('dateEmptyBody') },
             h('button', { type: 'button', className: 'ds-btn is-sm', onClick: () => setDateFilter({ preset: 'all', from: '', to: '' }) }, t('dateAll')))
           else listContent = h(EmptyState, { title: t('pickerEmpty'), body: t('pickerEmptyHint') })
@@ -1685,6 +1772,7 @@ window.__ModuleLoader__.load({
         body = h(React.Fragment, null,
           spaceList,
           h('div', { className: 'ds-picker-main' },
+            h(TypeTabs, { t, value: typeGroup, counts: typeCounts, onChange: setTypeGroup, disabled: busy, compact: true }),
             toolbar,
             h(DateFilterBar, { t, value: dateFilter, onChange: setDateFilter, compact: true }),
             addError ? h('div', { className: 'ds-picker-message is-error', role: 'alert', style: { marginTop: '8px' } }, addError) : null,
