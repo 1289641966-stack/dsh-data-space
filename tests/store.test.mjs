@@ -270,3 +270,25 @@ test('file type filter combines with query, date and pagination, and keeps all t
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test('large listings check the requested page and bounded rotating batches', async t => {
+  const stateDir = await tempDir()
+  t.after(() => fs.rm(stateDir, { recursive: true, force: true }))
+  const store = await DataSpaceStore.open({ stateDir })
+  store.data.files = Array.from({ length: 10000 }, (_, i) => ({
+    id: String(i), kind: 'generated', name: i + '.txt', path: path.join(stateDir, i + '.txt'),
+    spaceId: GENERATED_SPACE_ID, mtimeMs: i, size: i,
+  }))
+  let calls = 0
+  store._liveStat = async f => {
+    calls++
+    return { exists: f.id !== '9999', size: f.size, mtimeMs: f.mtimeMs }
+  }
+  const result = await store.listFiles({ limit: 20 })
+  assert.equal(result.files[0].id, '9998')
+  assert.equal(result.total, 10000)
+  assert.ok(calls <= 104)
+  const next = await store.listFiles({ limit: 20, offset: 20 })
+  assert.equal(next.files[0].id, '9978')
+  assert.ok(calls <= 208)
+})

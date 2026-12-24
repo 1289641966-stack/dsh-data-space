@@ -3,6 +3,235 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    // DSH_LINKS_BEGIN
+const linkId='data-space'
+const linkNames={'data-space':'资料空间','translate-excel':'翻译与词汇','code-atlas':'代码全貌解读','side-chat':'侧边聊天','video-to-text':'视频转文字','school-mail':'同济邮箱','github-workbench':'GitHub 工作台','project-memory':'记忆与隐私'}
+const linkActions={'data-space':'选择空间保存资料','translate-excel':'翻译正文、字幕与复习生词','code-atlas':'本地阅读代码与调用关系','side-chat':'在当前对话打开讨论草稿','video-to-text':'转写、字幕与课程笔记','school-mail':'收件箱、待办与日程','github-workbench':'仓库、分支与文件','project-memory':'检查共享范围与恢复状态'}
+let linkHub
+function makeLinkHub(){
+  const plugins=new Map(),listeners=new Set()
+  let packet,timer,dialog
+  function broadcast(){for(const fn of listeners)fn()}
+  function clear(){clearTimeout(timer);packet=null;broadcast()}
+  function navigate(id){
+    const go=plugins.get(id)
+    if(!go)throw Error('请先安装并启用'+linkNames[id])
+    go()
+  }
+  function send(source,target,item){
+    if(packet?.busy)throw Error('正在接收上一份资料，请稍后再试')
+    if(!plugins.has(target))throw Error('请先安装并启用'+linkNames[target])
+    if(!item||!item.name||(!item.file&&!item.text?.trim()&&!item.files?.length))throw Error('没有可转交的内容')
+    const bytes=item.file?.size??new Blob([item.text||JSON.stringify(item.files)]).size
+    if(bytes>12*1024*1024)throw Error('一次最多转交 12 MB，请缩小范围')
+    if(!window.confirm([linkNames[source]+' → '+linkNames[target],item.name+' · '+Math.ceil(bytes/1024)+' KB',item.text?.slice(0,180)||'',packet?'将替换尚未接收的内容。':'','仅在当前窗口暂存 2 分钟，目标页确认后才会使用。继续？'].filter(Boolean).join('\n')))return false
+    clear()
+    packet={source,target,item,until:Date.now()+120000}
+    timer=setTimeout(clear,120000)
+    broadcast()
+    try{navigate(target)}catch(e){clear();throw e}
+    return true
+  }
+  function palette(){
+    if(dialog?.open){dialog.close();return}
+    const node=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;el.style.cssText=css||'';return el}
+    dialog=node('dialog','','margin:auto;width:min(440px,92vw);max-height:80vh;border:1px solid var(--dsw-alias-border-l1,#8885);border-radius:17px;padding:18px;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 18px 64px #0003;font:14px/1.5 system-ui')
+    dialog.setAttribute('aria-label','插件工作台')
+    const box=dialog
+    const pending=node('div')
+    function renderPending(){
+      pending.replaceChildren()
+      const p=packet
+      if(!p)return
+      const line=node('div','待接收 · '+linkNames[p.target]+' · '+p.item.name.slice(0,72),'margin:8px 0;font-size:13px;overflow-wrap:anywhere')
+      const resume=node('button','打开目标页','background:transparent;border:0;cursor:pointer;color:inherit')
+      resume.onclick=()=>{box.close();if(packet===p)navigate(p.target)}
+      const discard=node('button','丢弃','background:transparent;border:0;cursor:pointer;color:inherit')
+      discard.onclick=()=>{if(packet===p&&!p.busy)clear()}
+      line.append(resume,discard);pending.append(line)
+    }
+    listeners.add(renderPending)
+    renderPending()
+    box.onclose=()=>{listeners.delete(renderPending);box.remove()}
+    const header=node('div','','display:flex;align-items:center;justify-content:space-between;margin-bottom:12px')
+    const close=node('button','关闭','cursor:pointer;color:inherit;background:transparent;border:0')
+    close.onclick=()=>box.close()
+    header.append(node('strong','插件工作台','font-size:17px'),close)
+    const input=node('input','','box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--dsw-alias-border-l1,#8886);border-radius:9px;background:transparent;color:inherit')
+    input.placeholder='搜索插件或操作'
+    const list=node('div','','margin-top:8px;max-height:52vh;overflow:auto')
+    function render(){
+      list.replaceChildren()
+      for(const [id,name] of Object.entries(linkNames)){
+        const active=plugins.has(id)
+        if(!(id+name+linkActions[id]).toLowerCase().includes(input.value.trim().toLowerCase()))continue
+        const b=node('button','','display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;width:100%;padding:10px;border:0;border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit')
+        b.append(node('span',name),node('span',active?linkActions[id]:'未启用','font-size:12px;opacity:.68'))
+        b.disabled=!active
+        if(!active)b.style.opacity='.45'
+        b.onmouseenter=()=>b.style.background='var(--dsw-alias-bg-layer-2,#8882)'
+        b.onmouseleave=()=>b.style.background='transparent'
+        b.onclick=()=>{box.close();try{navigate(id)}catch(e){window.alert(e.message)}}
+        list.append(b)
+      }
+      if(!list.childElementCount)list.append(node('p','没有匹配的操作'))
+    }
+    input.oninput=render
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)list.querySelector('button:enabled')?.click()}
+    render()
+    box.append(header,input,pending,list,node('small','⌘ / Ctrl + Shift + K　打开工作台　·　Esc 关闭','display:block;opacity:.68;margin-top:12px'))
+    const host=document.querySelector('[data-dsh-workbench]')
+    if(!host){listeners.delete(renderPending);return}
+    host.append(box);box.showModal();input.focus()
+  }
+  const keyboard=e=>{
+    if(e.defaultPrevented||e.repeat||e.isComposing||!(e.metaKey||e.ctrlKey)||!e.shiftKey||e.altKey||e.code!=='KeyK')return
+    e.preventDefault();palette()
+  }
+  return {plugins,listeners,palette,send,clear,peek(id){return packet?.target===id&&packet.until>Date.now()?packet:null},
+    register(id,go){
+      if(!plugins.size)window.addEventListener('keydown',keyboard)
+      plugins.set(id,go);broadcast()
+      return ()=>{
+        if(plugins.get(id)!==go)return
+        plugins.delete(id)
+        if(packet?.target===id||packet?.source===id)clear()
+        if(!plugins.size){window.removeEventListener('keydown',keyboard);dialog?.close()}
+        broadcast()
+      }
+    }}
+}
+function registerLinks(ctx){
+  if(typeof window==='undefined'||typeof window.addEventListener!=='function'||typeof document==='undefined')return
+  linkHub=window[Symbol.for('dsh.local.link.v1')]??=makeLinkHub()
+  ctx.slots.inject('shell.overlay',()=>ctx.slots.register({name:'shell.overlay',id:'workbench-'+linkId,order:190},()=>h('div',{'data-dsh-workbench':linkId,style:{display:'contents'}})))
+  ctx.effect(()=>linkHub.register(linkId,()=>{
+    const layout=ctx.get?.('layout')||ctx.layout
+    if(!layout?.selectPanel)throw Error('当前 DSH 不支持切换面板，请通过左栏打开')
+    layout.selectPanel(linkId==='side-chat'?null:linkId==='code-atlas'?'code-atlas-0b9e4e01':linkId)
+    if(linkId==='side-chat'){
+      const right=ctx.get?.('sidebarRight')
+      if(right?.openTab)setTimeout(()=>right.openTab('side-chat'),160)
+      else window.alert('请在当前主对话的右侧边栏打开「侧边聊天」。')
+    }
+  }),'插件工作台')
+}
+const linkStyle={border:'1px solid var(--dsw-alias-border-l1,#8885)',background:'transparent',borderRadius:7,padding:'5px 9px',color:'inherit',font:'inherit',fontSize:12,cursor:'pointer',margin:2}
+function linkOut(target,label,read){
+  if(!linkHub?.plugins.has(target))return null
+  return h('button',{type:'button',style:linkStyle,onClick:async e=>{
+    const b=e.currentTarget;b.disabled=true
+    try{linkHub.send(linkId,target,await read())}catch(err){window.alert(err.message)}finally{b.disabled=false}
+  }},label)
+}
+function LinkInbox({accept,caption,disabled}){
+  const [,tick]=React.useState(0)
+  const refresh=()=>tick(x=>x+1)
+  const [error,note]=React.useState(''),[busy,setBusy]=React.useState(false)
+  React.useEffect(()=>{if(!linkHub)return;linkHub.listeners.add(refresh);refresh();return ()=>linkHub.listeners.delete(refresh)},[])
+  const p=linkHub?.peek(linkId)
+  React.useEffect(()=>{note('')},[p])
+  if(!p)return null
+  return h('section',{'aria-label':'待接收资料',style:{flexShrink:0,padding:'8px 12px',fontSize:13,overflowWrap:'anywhere',borderBottom:'1px solid var(--dsw-alias-border-l1,#8885)'}},
+    h('strong',null,'来自'+linkNames[p.source]+' · '),p.item.name.slice(0,96),
+    h('button',{type:'button',style:linkStyle,disabled:disabled||busy,onClick:async()=>{
+      if(linkHub.peek(linkId)!==p||p.busy)return
+      p.busy=true;setBusy(true);note('')
+      try{await accept(p.item);if(linkHub.peek(linkId)===p)linkHub.clear()}
+      catch(e){note(e.message)}finally{setBusy(false);p.busy=false}
+    }},caption),h('button',{type:'button',disabled:busy,style:linkStyle,onClick:()=>{if(linkHub.peek(linkId)===p)linkHub.clear()}},'丢弃'),
+    error?h('div',{role:'alert'},error):null)
+}
+// DSH_LINKS_END
+function ResourcePanel(){
+  const [data,show]=React.useState(null),[note,tell]=React.useState(''),[busy,wait]=React.useState(false)
+  const [options,edit]=React.useState({})
+  async function request(body){
+    wait(true)
+    try{
+      const result=await (await fetch('/api/plugin-check/dsh-data-space?manage=1',{cache:'no-store',...(body?{method:'POST',headers:{'content-type':'application/json','x-dsh-local':'1'},body:JSON.stringify(body)}:{})})).json()
+      if(!result.ok)throw Error(result.message)
+      show(result);edit(result.settings);tell(result.message||'')
+    }catch(e){tell(e.message)}finally{wait(false)}
+  }
+  const button=(text,body)=>h('button',{type:'button',disabled:busy,style:{cursor:'pointer',border:'1px solid var(--dsw-alias-border-l1)',background:'transparent',color:'inherit',borderRadius:7,padding:'5px 9px',margin:3},onClick:()=>request(body)},text)
+  const line=(title,r)=>h('p',null,title+' · 输入 '+r.input+' / 输出 '+r.output+' / 估算 '+r.estimated+' · 缓存 '+r.hits+' 次')
+  const numeric=(k,label)=>h('label',{key:k,style:{display:'flex',justifyContent:'space-between',marginBlock:6}},label,h('input',{style:{width:100},type:'number',min:0,value:options[k]??0,onChange:e=>edit({...options,[k]:Number(e.target.value)})}))
+  const toggle=(k,label)=>h('label',{style:{display:'block'}},h('input',{type:'checkbox',checked:!!options[k],onChange:e=>edit({...options,[k]:e.target.checked})}),label)
+  const model=['dsh-code-atlas','dsh-school-mail','dsh-translate-excel','dsh-video-to-text'].includes('dsh-data-space')
+  return h('details',{onToggle:e=>{if(e.target.open&&!data)request()},style:{fontSize:13,marginBlock:12}},
+    h('summary',{style:{cursor:'pointer',fontWeight:600}},'用量与本机备份'),
+    h('div',{role:'status'},busy?'处理中…':note),
+    data?h('div',null,
+      h('p',null,'DSH 进程内存 '+data.rss+' MB'+(model||'dsh-data-space'==='dsh-data-space'?' · 软上限 '+data.memory.mb+' MB':'')),
+      model?h('div',null,h('strong',null,'AI 用量 · tokens / UTC'),
+        data.broken?h('div',{role:'alert'},'用量记录损坏，已暂停新调用'):null,
+        line('今日',data.today),line('本月',data.month),
+        data.last?h('p',null,'上次预计输入 '+data.last.input+' · 输出上限 '+data.last.max+(data.last.blocked?' · 预算不足':' · 合计 '+data.last.spent)):null,
+        h('small',null,'预算按预计输入和最大输出预留。未报告用量时按字符估算。0 表示不限。'),
+        numeric('task','单次任务'),numeric('day','每天'),numeric('month','每月'),
+        toggle('economy','低成本模式 · 每次输出最多 2048'),
+        toggle('cache','本机内存复用相同请求 · 最长 5 分钟')):null,
+      model||'dsh-data-space'==='dsh-data-space'?numeric('memory','内存软上限 MB · 0 自动'):null,
+      'dsh-data-space'==='dsh-video-to-text'?h('small',null,'设为 1024 MB 或更低启用单任务、单线程模式。'):null,
+      model||'dsh-data-space'==='dsh-data-space'?button('保存设置',{action:'settings',settings:options}):null,button('刷新'),
+      data.backups?h('div',null,h('p',null,'每天自动备份 · 保留最近 7 份'),button('立即备份',{action:'backup'}),
+        data.backups.map(id=>h('div',{key:id},new Date(Number(id.slice(0,13))).toLocaleString(),button('校验',{action:'verify',id})))):h('small',null,'不备份 GitHub 账号凭据或仓库源码。')):null)
+}
+function EnvironmentCheck() {
+      const dialog = React.useRef(null)
+      const [report,setReport] = React.useState(null)
+      const [busy,setBusy] = React.useState(false)
+      const zh = typeof document === 'undefined' || (document.documentElement.lang || navigator.language || 'zh').startsWith('zh')
+      const tr = (a,b) => zh ? a : b
+      const title = tr('环境检查','Environment check')
+      const labels = {
+        storage:tr('DSH 数据目录可写','Writable DSH home'), model:tr('模型服务接口','Model service'),
+        sessions:tr('对话服务','Session service'),credentials:tr('凭据服务','Credential service'),
+        platform:tr('自动安装平台支持','Runtime platform support'),engine:tr('记忆引擎','Memory engine'),
+        video:tr('解码和 OCR','Video decoding and OCR'),speech:tr('语音模块路径','Speech module path'),
+        template:tr('Excel 模板','Excel template'),
+      }
+      const fixes = {
+        storage:tr('检查 DSH 数据目录的写入权限。','Check write access to DSH home.'),
+        model:tr('在 DSH 设置中启用模型服务。','Enable model services in DSH.'),
+        sessions:tr('重新打开主对话。','Reopen the main conversation.'),
+        credentials:tr('请在桌面版启用凭据服务。','Enable the desktop credential service.'),
+        reveal:tr('请使用系统文件管理器手动打开路径。','Open the path in a file manager.'),
+        git:tr('安装 Git 并重启 DSH。没有 Git 时可用 tar 下载源码快照。','Install Git and restart DSH. With tar, a source snapshot is still available.'),
+        tar:tr('安装 tar 以使用归档下载。Git 克隆仍可单独使用。','Install tar for archive downloads. Git can clone independently.'),
+        platform:tr('请使用支持的系统和处理器。','Use a supported OS and processor.'),
+        engine:tr('检查独立引擎是否已启用且为 0.8.9，或重新安装内置版。','Check standalone engine 0.8.9 or reinstall the bundled version.'),
+        video:tr('等待自检结束。若失败，在视频页重试安装。','Wait for validation, then retry on the video page if needed.'),
+        speech:tr('检查 DSH 安装包中的 sherpa-onnx-node。','Check sherpa-onnx-node in the DSH installation.'),
+        template:tr('重新安装插件，已有词汇表请保留。','Reinstall the plugin and keep existing workbooks.'),
+      }
+      async function check(){
+        setBusy(true)
+        try {
+          const r=await fetch('/api/plugin-check/dsh-data-space',{cache:'no-store',signal:AbortSignal.timeout(7000)})
+          if (!r.ok) throw Error()
+          const data=await r.json()
+          if (!Array.isArray(data.checks)) throw Error()
+          setReport(data)
+        }catch{setReport(false)}finally{setBusy(false)}
+      }
+      const btn={display:'inline-flex',alignItems:'center',justifyContent:'center',gap:6,padding:'6px 10px',border:'1px solid var(--dsw-alias-border-l1)',borderRadius:8,background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',font:'inherit',fontSize:13,cursor:'pointer'}
+      const muted={color:'var(--dsw-alias-label-secondary)',fontSize:12,lineHeight:1.65,overflowWrap:'anywhere'}
+      return h(React.Fragment,null,
+        linkHub?h('button',{type:'button',title:'插件工作台','aria-label':'插件工作台',onClick:()=>linkHub.palette(),style:{...btn,padding:6,width:30,height:30,border:0,color:muted.color}},h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:1.5,'aria-hidden':true},...[2,11].flatMap(x=>[2,11].map(y=>h('rect',{key:x+'-'+y,x,y,width:6,height:6,rx:1.5}))))):null,
+        h('button',{type:'button',title,'aria-label':title,'aria-haspopup':'dialog',style:{...btn,width:30,height:30,padding:0,flex:'none',border:0,color:muted.color},onClick:()=>{dialog.current.showModal();void check()}},
+          h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':true},h('circle',{cx:12,cy:12,r:9}),h('path',{d:'M12 11v5M12 7.5v.2'}))),
+        h('dialog',{ref:dialog,'aria-label':title,style:{background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',margin:'auto',width:'min(390px,92vw)',maxHeight:'85vh',padding:22,borderRadius:16,border:'1px solid var(--dsw-alias-border-l1)',boxShadow:'0 12px 48px color-mix(in srgb,var(--dsw-alias-label-primary) 13%,transparent)',textAlign:'left',fontSize:14,lineHeight:1.6,overflow:'auto',whiteSpace:'normal'}},
+          h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},h('strong',{style:{fontSize:17}},title),h('button',{type:'button',style:btn,onClick:()=>dialog.current.close()},tr('关闭','Close'))),
+          h('div',{'aria-live':'polite',style:{margin:'12px 0'}},busy?tr('检查中…','Checking…'):report===false?tr('无法读取状态，请重启 DSH 后重试。','Restart DSH and try again.'):report?h(React.Fragment,null,
+            h('p',{style:{...muted,marginBottom:14}},report.id+' '+report.version+' · '+report.system+' '+report.arch+' · Node '+report.node),
+            report.checks.map(item=>h('div',{key:item.label,style:{borderTop:'1px solid var(--dsw-alias-border-l1)',padding:'10px 0'}},
+              h('div',{style:{display:'flex',justifyContent:'space-between',gap:12}},labels[item.label]||item.label,h('span',{style:{color:item.ok?'var(--dsw-alias-state-success-primary)':'var(--dsw-alias-state-warn-primary)'}},item.ok?tr('通过','OK'):tr('待处理','Check'))),
+              !item.ok?h('div',{style:muted},fixes[item.help]):null)),
+            h('p',{style:muted},tr('仅检查本机组件与路径。账号、模型调用和网络连接未测试。','Local components and paths only. Accounts, inference and network access are untested.'))):null),
+          h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
+    }
     const { useEffect, useRef, useState } = React
 
     const NS = 'dataSpace'
@@ -21,7 +250,7 @@ window.__ModuleLoader__.load({
         commandLabel: '从资料空间选择',
         commandDescription: '把资料空间里的文件加入当前对话草稿',
         title: '资料空间',
-        lead: '集中整理 DSH 生成的产物和自建资料库，随时把它们带进对话。',
+        lead: '整理对话生成的文件，也可以新建空间上传资料。',
         sortHint: '按修改时间 · 最新在前',
         refresh: '刷新',
         spacesTitle: '空间',
@@ -39,7 +268,7 @@ window.__ModuleLoader__.load({
         uploadingFile: '正在上传 {name}（{current}/{total}）…',
         rename: '重命名',
         deleteSpace: '删除空间',
-        generatedNotice: '这里自动收录 DSH 在对话中写入、修改或交付的文件，以及在对话运行期间检测到的工作区新文件。只记录原位置，不复制、不移动原文件。',
+        generatedNotice: '自动记录对话中的产物和工作区新文件，原文件保留在原位置。',
         generatedEmptyTitle: '还没有收录到生成文件',
         generatedEmptyBody: '让 DSH 写一个文件、修改已有文件，或交付一份资料；新的文件会自动出现在这里。',
         spaceEmptyTitle: '这个空间还是空的',
@@ -106,11 +335,11 @@ window.__ModuleLoader__.load({
         save: '保存',
         saving: '正在保存…',
         deleteSpaceTitle: '删除「{name}」？',
-        deleteSpaceBody: '空间内的 {count} 个上传文件副本会一并删除，且无法恢复。DSH 生成的文件不受影响。',
+        deleteSpaceBody: '空间内的 {count} 个上传文件副本会移入回收站，可恢复到其他空间。DSH 生成的文件不受影响。',
         confirmDeleteSpace: '删除空间',
         deleting: '正在删除…',
         deleteFileTitle: '删除「{name}」？',
-        deleteFileBody: '这份上传资料的副本会从资料空间和磁盘中删除，无法恢复。',
+        deleteFileBody: '这份上传资料的副本会移入回收站，可恢复到指定空间。',
         confirmDeleteFile: '删除资料',
         removeRecordTitle: '移除这条记录？',
         removeRecordBody: '只会移除资料空间中的索引记录，不会删除原文件。移除后不会因历史回填或重启再次出现，直到这个文件被写入或修改。',
@@ -259,11 +488,11 @@ window.__ModuleLoader__.load({
         save: 'Save',
         saving: 'Saving…',
         deleteSpaceTitle: 'Delete “{name}”?',
-        deleteSpaceBody: 'All {count} uploaded file copies in this space will be deleted permanently. DSH-generated files are not affected.',
+        deleteSpaceBody: 'All {count} uploaded file copies in this space will move to the recycle bin. DSH-generated files are not affected.',
         confirmDeleteSpace: 'Delete space',
         deleting: 'Deleting…',
         deleteFileTitle: 'Delete “{name}”?',
-        deleteFileBody: 'This uploaded copy will be removed from the space and disk permanently.',
+        deleteFileBody: 'This uploaded copy will move to the recycle bin.',
         confirmDeleteFile: 'Delete file',
         removeRecordTitle: 'Remove this record?',
         removeRecordBody: 'Only the data-space index entry is removed; the original file is untouched. It stays removed across backfills and restarts until the file is written or modified again.',
@@ -514,7 +743,7 @@ window.__ModuleLoader__.load({
   .ds-picker-head { padding:14px 15px 9px; }
   .ds-picker-foot { padding:10px 12px; }
   .ds-top { padding-top:10px; padding-bottom:10px; }
-  .ds-top-meta { display:none; }
+  .ds-top-meta .ds-pill { display:none; }
   .ds-wrap { padding-top:14px; }
   .ds-content-head { padding:14px 14px 12px; }
   .ds-toolbar { padding:9px 12px; }
@@ -522,6 +751,47 @@ window.__ModuleLoader__.load({
   .ds-date-range { margin-left:0; }
   .ds-file-row { padding:11px 12px; }
 }
+
+/* DSH workspace layout. All sizing follows the panel, including rightbar mode. */
+.ds-page {container-type:inline-size;container-name:ds; --gutter:clamp(16px,4cqi,44px);font-size:13px;line-height:1.55}
+.ds-page .ds-top {padding:24px var(--gutter) 14px;border:0}
+.ds-page .ds-top-inner {max-width:1040px;margin-inline:auto;gap:12px;flex-wrap:wrap}
+.ds-page .ds-mark {display:none}
+.ds-page .ds-brand h1,.ds-page .ds-brand h2 {font-size:20px;font-weight:600;line-height:28px;margin:0;letter-spacing:0}
+.ds-page .ds-brand p {font-size:13px;line-height:20px;white-space:normal;margin-top:4px;color:var(--dsw-alias-label-secondary)}
+.ds-page .ds-wrap {width:100%;max-width:calc(1040px + 2 * var(--gutter));margin-inline:auto;padding:12px var(--gutter) 36px}
+.ds-page .ds-card {border-radius:12px;box-shadow:none;background:var(--dsw-alias-bg-base)}
+.ds-page .ds-btn {font-weight:500;font-size:13px;border-radius:8px;min-height:32px;box-shadow:none}
+.ds-page .ds-input {border-radius:8px;font-size:13px}
+.ds-page :is(summary,button,a,input,textarea,select):focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.ds-page summary{cursor:pointer;font-weight:500;color:var(--dsw-alias-label-secondary)}
+.ds-page summary:hover{color:var(--dsw-alias-label-primary)}
+@container ds (max-width:600px){
+ .ds-page .ds-top{padding:16px 16px 8px}
+ .ds-page .ds-top-inner{gap:8px;align-items:flex-start}
+ .ds-page .ds-brand{min-width:min(100%,220px)}
+ .ds-page .ds-brand h1,.ds-page .ds-brand h2{font-size:18px}
+ .ds-page .ds-wrap{padding:10px 16px 24px}
+}
+
+.ds-page .ds-layout{grid-template-columns:minmax(174px,22%) minmax(0,1fr);gap:22px}
+.ds-page .ds-spaces{border:0;padding:0;background:transparent}
+.ds-page .ds-spaces-head{padding:6px 0 12px}
+.ds-page .ds-spaces-list{padding:0;gap:4px}
+.ds-page .ds-space-btn{border:0;border-radius:8px;padding:10px}
+.ds-page .ds-space-btn.is-active,.ds-page .ds-type-tab.is-active{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.ds-page .ds-content{border:0;min-width:0}
+.ds-page .ds-type-tabs{flex-wrap:wrap;gap:4px;overflow:visible}
+.ds-page .ds-type-tab{font-size:12px;padding:0 9px;height:29px;border-radius:7px}
+.ds-page .ds-typebar,.ds-page .ds-toolbar,.ds-page .ds-filter-bar,.ds-page .ds-content-head{padding:10px 0;background:none}
+.ds-page .ds-notice-card{padding:6px 0;margin:0;border:0;background:none;font-size:12px}
+.ds-notice-card p{margin:6px 0}
+.ds-page .ds-toolbar{border:0;padding-bottom:2px}
+.ds-page .ds-date-range{margin:0;flex-wrap:wrap}
+.ds-page .ds-file-row{padding-block:10px;min-width:0}
+.ds-page .ds-empty{padding:44px 16px;background:var(--dsw-alias-bg-layer-1);border-radius:12px;margin-top:16px}
+@container ds (max-width:740px){.ds-page .ds-layout{grid-template-columns:1fr;gap:14px}.ds-page .ds-spaces-list{display:flex;flex-flow:row wrap}.ds-page .ds-space-btn{width:auto;max-width:100%}.ds-page .ds-spaces-hint{display:none}.ds-page .ds-content-head{flex-wrap:wrap}.ds-page .ds-search-box{min-width:0}}
+
 `
 
     function isZh(lang) { return String(lang || '').toLowerCase().startsWith('zh') }
@@ -1030,6 +1300,48 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function Library({spaceId,files,overview,refresh}){
+      const [ids,pick]=useState([]),[result,show]=useState({}),[query,input]=useState(''),[target,move]=useState('')
+      const [busy,wait]=useState(false)
+      const run=async(op,value=query,list=ids,offset=0)=>{
+        wait(true)
+        try{
+          const r=await apiPost('/library',{op,spaceId,value,ids:list,offset})
+          if(r.zip){
+            const a=document.createElement('a')
+            a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.zip),c=>c.charCodeAt(0))]))
+            a.download='资料.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+          }else{
+            show({...r,op,value,source:files.find(x=>x.id===list[0])?.name})
+            if(!r.items&&!r.compiled){refresh();pick([])}
+          }
+        }catch(e){show({note:e.message})}finally{wait(false)}
+      }
+      const btn=(label,action)=>h('button',{type:'button',className:'ds-btn is-sm',disabled:busy,onClick:action},label)
+      return h('details',{className:'ds-notice-card'},
+        h('summary',null,'文件管理 · 全文检索 · 回收站'),
+        h('div',{style:{display:'flex',gap:6,flexWrap:'wrap',marginBlock:8}},
+          h('input',{value:query,onChange:e=>input(e.target.value),placeholder:'关键词、标签或新名称前缀'}),
+          btn('查正文',()=>run('find')),btn('查重复',()=>run('duplicates')),btn('收藏夹',()=>run('stars')),btn('最近',()=>run('recent')),btn('回收站',()=>run('trash')),btn('当前列表',()=>show({})),
+          h('select',{value:target,onChange:e=>move(e.target.value)},h('option',{value:''},'目标空间'),...(overview?.spaces||[]).filter(s=>s.kind!=='generated').map(s=>h('option',{key:s.id,value:s.id},s.name))),
+          btn('移动',()=>run('move',target)),btn('批量改名',()=>query.trim()&&window.confirm('按前缀和序号改名 '+ids.length+' 项？')&&run('rename')),btn('设置标签',()=>run('tags')),btn('合并文档',()=>run('compile')),btn('导出 ZIP · '+ids.length,()=>run('export'))),
+        h('small',null,busy?'处理中…':result.note||'正文支持 2 MB 内文本、代码、PDF 和 DOCX。恢复上传文件前请选择目标空间。'),
+        result.compiled?h('div',null,
+          btn('下载合并稿',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([result.compiled],{type:'text/markdown'}));a.download='合并稿.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}),
+          linkOut('translate-excel','批量翻译合并稿',()=>({name:'合并稿.md',text:result.compiled})),
+          h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:120,overflow:'auto'}},result.compiled.slice(0,2000))):null,
+        result.op==='find'?h('div',null,result.offset?btn('上一页',()=>run('find',result.value,ids,result.offset-100)):null,
+          result.total?'第 '+(1+result.offset/100)+' 页':'',result.offset+100<result.total?btn('下一页',()=>run('find',result.value,ids,result.offset+100)):null):null,
+        h('div',{style:{maxHeight:220,overflow:'auto'}},result.preview&&result.preview!=='仅支持 2 MB 以内的文本预览'?h('div',null,
+            linkOut('translate-excel','翻译预览内容',()=>({name:result.source||'资料.txt',text:result.preview})),
+            linkOut('code-atlas','解读预览代码',()=>({name:result.source||'资料.txt',text:result.preview})),
+            linkOut('side-chat','讨论预览内容',()=>({name:result.source||'资料.txt',text:result.preview}))):null,result.preview!==undefined?h('pre',{style:{whiteSpace:'pre-wrap'}},result.preview):null,
+          (result.items||files).slice(0,500).map(f=>h('div',{key:f.key||f.id,style:{display:'flex',gap:5,alignItems:'center',marginBlock:4}},
+            result.op==='trash'?h(React.Fragment,null,btn('恢复',()=>run('restore',f.key)),btn('彻底移除',()=>window.confirm('从回收站永久移除 '+f.name+'？')&&run('purge',f.key))):h(React.Fragment,null,
+              h('input',{type:'checkbox',checked:ids.includes(f.id),onChange:()=>pick(ids.includes(f.id)?ids.filter(x=>x!==f.id):ids.concat(f.id))}),
+              btn(f.star?'★':'☆',()=>run('star','',[f.id])),btn('预览',()=>run('preview','',[f.id]))),
+            f.name+' '+(f.tags||''))),result.items?.length>500?'仅显示前 500 项':null))
+    }
     function DataSpacePage({ appCtx }) {
       const ctx = appCtx
       const [, forceLocale] = React.useReducer(value => value + 1, 0)
@@ -1129,10 +1441,18 @@ window.__ModuleLoader__.load({
       }, [spaceId, appliedQuery, dateRangeKey, refreshTick, typeGroup])
 
       useEffect(() => {
-        const timer = window.setInterval(() => {
-          if (document.visibilityState === 'visible' && !dialog && !uploading) setRefreshTick(value => value + 1)
-        }, 7000)
-        return () => window.clearInterval(timer)
+        let timer, delay=5000
+        function tick(event){
+          window.clearTimeout(timer)
+          if(event)delay=5000
+          if(document.visibilityState==='visible'&&!dialog&&!uploading)setRefreshTick(n=>n+1)
+          timer=window.setTimeout(tick,delay)
+          delay=Math.min(60000,delay*2)
+        }
+        timer=window.setTimeout(tick,delay)
+        window.addEventListener('focus',tick)
+        document.addEventListener('visibilitychange',tick)
+        return ()=>{window.clearTimeout(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick)}
       }, [dialog, uploading])
 
       const selectedSpace = overview ? overview.spaces.find(space => space.id === spaceId) || null : null
@@ -1340,8 +1660,9 @@ window.__ModuleLoader__.load({
                 ) : null,
               ),
             ),
+            h(Library,{key:spaceId,spaceId,files,overview,refresh:refreshEverything}),
             h(TypeTabs, { t, value: typeGroup, counts: typeCounts, onChange: setTypeGroup }),
-            selectedSpace && selectedSpace.kind === 'generated' ? h('div', { className: 'ds-notice-card' }, t('generatedNotice')) : null,
+            selectedSpace && selectedSpace.kind === 'generated' ? h('details', { className: 'ds-notice-card' }, h('summary', null, t('generatedTag')), h('p', null, t('generatedNotice'))) : null,
             backfill && backfill.running ? h('div', { className: 'ds-alert is-info', role: 'status' }, t('backfillRunning', { processed: backfill.processed || 0, total: backfill.total || 0 })) : null,
             backfill && !backfill.running && (backfill.failed > 0 || backfill.error) ? h('div', { className: 'ds-alert is-info' }, t('backfillFailed')) : null,
             overviewError ? h('div', { className: 'ds-alert', role: 'alert' }, t('loadFailed'), ' ', h('button', { type: 'button', className: 'ds-inline-btn', onClick: refreshEverything }, t('retry'))) : null,
@@ -1359,7 +1680,7 @@ window.__ModuleLoader__.load({
                   onChange: event => setQuery(event.target.value),
                 }),
               ),
-              h('span', { className: 'ds-toolbar-note' }, t('sortHint')),
+              
               h('button', { type: 'button', className: 'ds-btn is-ghost is-sm', onClick: refreshEverything, 'aria-label': t('refresh') }, t('refresh')),
             ),
             h(DateFilterBar, { t, value: dateFilter, onChange: setDateFilter }),
@@ -1437,12 +1758,21 @@ window.__ModuleLoader__.load({
               h('h1', null, t('title')),
               h('p', null, t('lead')),
             ),
-            h('div', { className: 'ds-top-meta' },
+            h('div', { className: 'ds-top-meta' }, h(EnvironmentCheck),
               h('span', { className: 'ds-pill' }, t('sortHint')),
             ),
           ),
         ),
         h('div', { className: 'ds-scroll' },
+          h(LinkInbox,{disabled:!!uploading,caption:!selectedSpace||selectedSpace.readonly?'请先选择或新建个人空间':'保存至 '+selectedSpace.name,accept:async item=>{
+            if(!selectedSpace||selectedSpace.readonly||spaceId==='generated')throw Error('请在下方选择或新建可写空间')
+            if(uploadBusyRef.current)throw Error('正在上传，请稍后重试')
+            const file=item.file||new File([item.text],item.name.split(/[\\/]/).pop(),{type:'text/plain'})
+            if(maxUploadBytes>0&&file.size>maxUploadBytes)throw Error('文件过大')
+            uploadBusyRef.current=true
+            try{await uploadWithProgress(spaceId,file,()=>{});showNotice('已保存到 '+selectedSpace.name);refreshEverything()}
+            finally{uploadBusyRef.current=false}
+          }}),
           h('div', { className: 'ds-wrap' }, content),
         ),
         dialog && dialog.type === 'create' ? h(SpaceNameDialog, {
@@ -1810,6 +2140,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
+        registerLinks(ctx)
         const t = ctx.locale.bind(NS)
         ctx.effect(() => ctx.locale.register(NS, { zh: STRINGS.zh, en: STRINGS.en }), 'data-space: UI dictionaries')
         const picker = createPickerStore()

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-data-space",
-  "version": "1.2.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Data space for DeepSeek Harness: records DSH-generated files with their locations, lets you create spaces and upload files, and adds a data-space picker to the chat composer + menu.",
   "type": "module",
@@ -15,14 +15,16 @@
   "files": [
     "index.js",
     "client.js",
-    "lib/*.js",
+    "lib/*.js", "vendor",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
     "README.md"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "quality": "node scripts/quality.mjs",
+    "benchmark": "node scripts/benchmark.mjs"
   },
   "engines": {
     "dsh": "^0.3.0-rc.4"

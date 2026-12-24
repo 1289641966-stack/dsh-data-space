@@ -5,7 +5,7 @@ import {
   candidatesFromWorkspaceSummary, extractEventCandidates, extractGeneratedCandidates, isIgnoredWatchPath,
 } from '../lib/tracker.js'
 
-const cwd = 'C:\\work'
+const cwd = path.resolve('work')
 const abs = name => path.join(cwd, name)
 
 test('file tools, patches and present events yield generated paths', () => {
@@ -30,9 +30,9 @@ test('file tools, patches and present events yield generated paths', () => {
     { type: 'deliverables/presented', data: { turn: 2, files: [{ path: abs('new.txt'), description: 'done' }, { path: 'deliveries/report.pdf' }] } },
   ]
   const found = extractGeneratedCandidates(events, { sessionId: 's1', cwd })
-  assert.deepEqual(found.map(item => item.path), [abs('a.txt'), abs('new.txt'), abs('nested\\changed.txt'), abs('deliveries\\report.pdf')])
+  assert.deepEqual(found.map(item => item.path), [abs('a.txt'), abs('new.txt'), abs('nested\\changed.txt'), abs('deliveries/report.pdf')])
   assert.equal(found.find(item => item.path === abs('a.txt')).source, 'write')
-  assert.equal(found.find(item => item.path === abs('deliveries\\report.pdf')).source, 'present')
+  assert.equal(found.find(item => item.path === abs('deliveries/report.pdf')).source, 'present')
   assert.ok(found.every(item => item.sessionId === 's1'))
 })
 
@@ -67,9 +67,9 @@ test('apply_patch completed section records partial adds and skips deletions', (
 
 test('workspace summary candidates resolve against the recorded cwd and ignore internal watch paths', () => {
   const found = candidatesFromWorkspaceSummary({
-    cwd, files: [{ path: 'src\\main.ts' }, { path: 'C:\\outside\\out.bin' }],
+    cwd, files: [{ path: 'src\\main.ts' }, { path: path.resolve('outside', 'out.bin') }],
   }, { sessionId: 's' })
-  assert.deepEqual(found.map(item => item.path), [abs('src\\main.ts'), 'C:\\outside\\out.bin'])
+  assert.deepEqual(found.map(item => item.path), [abs('src\\main.ts'), path.resolve('outside', 'out.bin')])
   assert.equal(found[0].source, 'workspaceChanges')
   assert.equal(isIgnoredWatchPath('node_modules/pkg/index.js'), true)
   assert.equal(isIgnoredWatchPath(path.join('src', 'node_modules', 'a.js')), true)

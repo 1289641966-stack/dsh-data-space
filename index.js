@@ -1,3 +1,4 @@
+import { registerEnvironment } from './lib/environment.js'
 /**
  * Data space — Host half.
  *
@@ -257,6 +258,7 @@ export async function apply(ctx, config = {}) {
     logger,
   })
 
+  registerEnvironment(ctx,undefined,()=>({index:store.stateFile,uploads:store.uploadsDir,trash:path.join(store.stateDir,'trash')}))
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: API_PREFIX,
